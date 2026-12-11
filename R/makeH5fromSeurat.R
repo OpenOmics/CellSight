@@ -131,19 +131,6 @@ makeH5fromSeurat <- function(obj, sc1meta, filename,
     stop("No cells to process - check cell ID formatting/naming mismatch")
   }
   
-  sc1gexpr <- H5File$new(filename, mode = "w")
-  sc1gexpr.grp <- sc1gexpr$create_group("grp")
-  sc1gexpr.grp.data <- sc1gexpr.grp$create_dataset(
-    "data",  dtype = h5types$H5T_NATIVE_FLOAT,
-    space = H5S$new("simple", dims = c(gex.matdim[1], nrow(sc1meta.filtered)), maxdims = c(gex.matdim[1], nrow(sc1meta.filtered))),
-    chunk_dims = c(1, nrow(sc1meta.filtered)))
-  chk = chunkSize
-  while(chk > (gex.matdim[1]-8)){
-    chk = floor(chk / 2)
-  } 
-  
-# Start writing to file
-  nChunk = floor((gex.matdim[1]-8)/chk)
   if(is(obj@assays[[gex.assay]], "Assay5")){
     # First, check what layers exist and their dimensions
     layer_names = names(obj@assays[[gex.assay]]@layers)
@@ -234,16 +221,6 @@ makeH5fromSeurat <- function(obj, sc1meta, filename,
       stop("Cell ID mismatch between metadata and data matrix")
     }
     
-    # Recalculate nChunk based on actual dimensions
-    nChunk = floor((gex.matdim[1]-8)/chk)
-    
-    for(i in 1:nChunk){
-      sc1gexpr.grp.data[((i-1)*chk+1):(i*chk), ] <- as.matrix(
-        gex.data[((i-1)*chk+1):(i*chk), sc1meta.filtered$cellID])
-    }
-    sc1gexpr.grp.data[(i*chk+1):gex.matdim[1], ] <- as.matrix(
-      gex.data[(i*chk+1):gex.matdim[1], sc1meta.filtered$cellID])
-    
     # CRITICAL: Get gene names from the matrix
     gex.rownm = rownames(gex.data)
     
@@ -253,17 +230,33 @@ makeH5fromSeurat <- function(obj, sc1meta, filename,
     }
       
   } else {
-    for(i in 1:nChunk){
-      sc1gexpr.grp.data[((i-1)*chk+1):(i*chk), ] <- as.matrix(
-        slot(obj@assays[[gex.assay]], gex.slot)[
-          ((i-1)*chk+1):(i*chk), sc1meta.filtered$cellID])
-    }
-      sc1gexpr.grp.data[(i*chk+1):gex.matdim[1], ] <- as.matrix(
-        slot(obj@assays[[gex.assay]], gex.slot)[
-          (i*chk+1):gex.matdim[1], sc1meta.filtered$cellID])
-      gex.rownm = rownames(slot(obj@assays[[gex.assay]], gex.slot))
+    gex.data = slot(obj@assays[[gex.assay]], gex.slot)
+    gex.rownm = rownames(gex.data)
   }
-  sc1gexpr$close_all()
+
+  n.features = nrow(gex.data)
+  if(n.features == 0L){
+    stop("No features available in assay ", gex.assay, " (", gex.slot, ")")
+  }
+  if(!is.numeric(chunkSize) || length(chunkSize) != 1L ||
+     !is.finite(chunkSize) || chunkSize < 1 || chunkSize != floor(chunkSize)){
+    stop("chunkSize must be a positive whole number")
+  }
+
+  sc1gexpr <- H5File$new(filename, mode = "w")
+  on.exit(sc1gexpr$close_all(), add = TRUE)
+  sc1gexpr.grp <- sc1gexpr$create_group("grp")
+  sc1gexpr.grp.data <- sc1gexpr.grp$create_dataset(
+    "data", dtype = h5types$H5T_NATIVE_FLOAT,
+    space = H5S$new("simple", dims = c(n.features, nrow(sc1meta.filtered)),
+                    maxdims = c(n.features, nrow(sc1meta.filtered))),
+    chunk_dims = c(1, nrow(sc1meta.filtered)))
+
+  for(first.row in seq.int(1L, n.features, by = chunkSize)){
+    rows = seq.int(first.row, min(first.row + chunkSize - 1L, n.features))
+    sc1gexpr.grp.data[rows, ] <- as.matrix(
+      gex.data[rows, sc1meta.filtered$cellID, drop = FALSE])
+  }
 
   return(gex.rownm)
 }
