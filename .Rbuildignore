@@ -8,3 +8,4 @@
 ^\.Rproj\.user$
 ^revdep$
 ^tools/docker$
+^AGENTS\.md$

@@ -30,6 +30,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install website tools in the builder R environment
+        run: |
+          micromamba install --yes --name cs-build --freeze-installed \
+            --channel conda-forge --channel bioconda \
+            r-pkgdown r-knitr r-rmarkdown r-styler
+          Rscript -e 'for (pkg in c("pkgdown", "knitr", "rmarkdown", "styler")) loadNamespace(pkg)'
+
       - name: Install non-CRAN/Bioconductor dependencies (ArchR, TFMPvalue)
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -45,10 +52,6 @@ jobs:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
           Rscript -e 'remotes::install_deps(".", dependencies = TRUE, repos = c(BiocManager::repositories(), "https://cloud.r-project.org"))'
-
-      - name: Ensure pkgdown and vignette tooling are available
-        run: |
-          Rscript -e 'for (p in c("pkgdown", "knitr", "rmarkdown", "styler")) if (!requireNamespace(p, quietly = TRUE)) install.packages(p, repos = "https://cloud.r-project.org")'
 
       - name: Install cellsight
         run: |

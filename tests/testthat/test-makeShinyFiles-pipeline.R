@@ -19,6 +19,40 @@ test_that("makeShinyFiles writes every data file for a single dataset", {
   expect_true(sc1def$gene1[["RNA"]] %in% rownames(seu))
 })
 
+# For Biowulf test runs, follow the repository instructions in AGENTS.md.
+test_that("makeShinyFiles preserves a single-feature ADT assay", {
+  seu <- test_seurat()
+  adt <- matrix(seq_len(ncol(seu)), nrow = 1L,
+    dimnames = list("Protein1", colnames(seu))
+  )
+  seu[["ADT"]] <- SeuratObject::CreateAssayObject(data = adt)
+  scConf <- createConfig(seu, meta.to.include = c("group", "donor"))
+  dir <- tempfile("shinyApp")
+
+  makeShinyFiles(seu, scConf,
+    assay = c("RNA", "ADT"), shiny.prefix = "sc1",
+    shiny.dir = dir, chunkSize = nrow(seu) - 1L
+  )
+
+  meta <- qs2::qs_read(file.path(dir, "sc1meta.qs2.rds"))
+  h5 <- hdf5r::H5File$new(file.path(dir, "sc1assay_ADT.h5"))
+  tryCatch({
+    data <- h5[["grp/data"]]
+    expect_equal(data$dims, c(1L, ncol(seu)))
+    expect_equal(data[, , drop = FALSE], unname(adt[, meta$cellID, drop = FALSE]))
+  }, finally = h5$close_all())
+
+  h5 <- hdf5r::H5File$new(file.path(dir, "sc1assay_RNA.h5"))
+  tryCatch({
+    rna <- SeuratObject::LayerData(seu, assay = "RNA", layer = "data")
+    expect_equal(
+      h5[["grp/data"]][, , drop = FALSE],
+      unname(as.matrix(rna[, meta$cellID, drop = FALSE])),
+      tolerance = 1e-6
+    )
+  }, finally = h5$close_all())
+})
+
 test_that("makeShinyCodes works for a single dataset without shiny.headers", {
   # Regression test: shiny.headers used to have no default, so this call
   # errored with "argument \"shiny.headers\" is missing, with no default"
