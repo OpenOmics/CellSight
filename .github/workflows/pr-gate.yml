@@ -77,7 +77,8 @@ jobs:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         with:
           dependencies: '"hard"'
-          extra-packages: any::remotes, any::BiocManager, TFMPvalue@0.0.9, GreenleafLab/ArchR
+          # BiocParallel's patched Boost.Interprocess headers target Boost 1.87.
+          extra-packages: any::remotes, any::BiocManager, TFMPvalue@0.0.9, GreenleafLab/ArchR, BH@1.87.0-1
 
       - name: Verify checkout and display file structure
         run: |
