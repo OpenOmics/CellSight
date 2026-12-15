@@ -16,8 +16,11 @@ if (!suppressPackageStartupMessages(require("cellsight", quietly = TRUE))) promp
 if (!suppressPackageStartupMessages(require("Seurat", quietly = TRUE))) prompt_for_install("Seurat")
 if (!suppressPackageStartupMessages(require("argparse", quietly = TRUE))) prompt_for_install("argparse")
 
-# give good tracebacks on errors
-options(error = function() traceback(2))
+# R must return a failure status to Snakemake after printing the traceback.
+options(error = function() {
+  traceback(2)
+  quit(save = "no", status = 1L, runLast = FALSE)
+})
 err <- function(...) {
   cat(sprintf(...), sep = "\n", file = stderr())
 }
@@ -50,7 +53,8 @@ parser$add_argument(
 parser$add_argument(
   "--markers",
   dest = "markers",
-  help = "Path to a plain text file with marker genes (one per line).",
+  nargs = "+",
+  help = "One or more FindAllMarkers TSV files for the same cluster label column.",
   default = NULL
 )
 parser$add_argument(
@@ -112,7 +116,6 @@ parser$add_argument(
 args <- parser$parse_args()
 
 if (args$silent) {
-  options(error = function() traceback(1))
   options(warn = -1)
 }
 
@@ -131,24 +134,10 @@ if (!is.null(args$markers) && is.null(args$cluster_labels)) {
   fatal("--markers requires --cluster_labels to be set as well")
 }
 
-# If markers file provided, check it exists and is readable
-markers_list <- NULL
-if (!is.null(args$markers)) {
-  if (!file.exists(args$markers)) {
-    fatal(paste0("Markers file not found: ", args$markers))
+for (path in args$markers) {
+  if (!file.exists(path) || file.access(path, mode = 4) != 0) {
+    fatal(paste0("Markers file not found or not readable: ", path))
   }
-  if (file.access(args$markers, mode = 4) != 0) {
-    fatal(paste0("Markers file is not readable: ", args$markers))
-  }
-  # read markers as plain text, one per line
-  markers_list <- tryCatch(
-    {
-      scan(args$markers, what = character(), sep = "\n", quiet = TRUE)
-    },
-    error = function(e) {
-      fatal(paste0("Failed to read markers file: ", e$message))
-    }
-  )
 }
 # Validate cluster_labels exists in seurat object metadata
 if (!is.null(args$cluster_labels)) {

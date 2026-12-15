@@ -1205,34 +1205,24 @@ scDRcellsplit <- function(conf, meta, assaydef, dimr, assaygene, inph5, selected
 
 # Read the full, unfiltered marker-gene table from a DEG h5 file as a
 # data.frame. Used by the deg-table page (shinydataviewer raw table view).
-scDEGtable <- function(degh5) {
+scDEGgroup <- function(defs, selected) {
+  if (length(defs$DEGmethods) <= 1L) return("markergenes")
+  req(length(selected) == 1L && selected %in% defs$DEGmethods)
+  selected
+}
+
+scDEGtable <- function(degh5, group = "markergenes") {
   deg_tbl <- H5File$new(degh5, mode = "r")
-  dataset_names <- names(deg_tbl[["markergenes"]])
-  markers <- as.data.frame(
-    setNames(
-      lapply(dataset_names, function(name) deg_tbl[["markergenes"]][[name]][]),
-      dataset_names
-    )
-  )
-  deg_tbl$close_all()
-  markers
+  on.exit(deg_tbl$close_all())
+  data <- deg_tbl[[group]]
+  as.data.frame(setNames(lapply(names(data), function(name) data[[name]][]), names(data)))
 }
 
 scDRmarkerdt <- function(conf, meta, defs, degh5, active_cluster,
                          max_pval, max_pvaladj, min_log2fc, show_diff,
-                         show_diff_min, show_diff_max) {
+                         show_diff_min, show_diff_max, group = "markergenes") {
   req(active_cluster)
-  deg_tbl <- H5File$new(degh5, mode = "r")
-  dataset_names <- names(deg_tbl[["markergenes"]])
-  markers <- as.data.frame(
-    setNames(
-      lapply(dataset_names, function(name) {
-        deg_tbl[["markergenes"]][[name]][]
-      }),
-      dataset_names
-    )
-  )
-  deg_tbl$close_all()
+  markers <- scDEGtable(degh5, group)
   markers <- markers[markers$cluster == active_cluster, ]
   markers$cluster <- NULL
   markers <- markers[order(-markers$avg_log2FC, markers$p_val), ]

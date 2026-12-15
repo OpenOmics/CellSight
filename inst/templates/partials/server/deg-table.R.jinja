@@ -2,13 +2,13 @@
   deg-table page — server
 
   Wires the shinydataviewer module to the full marker-gene table read from
-  <prefix>deg.h5. The data is read once (reactive, non-invalidating) and handed
+  <prefix>deg.h5. The selected table is read reactively and handed
   to data_viewer_server() as a reactive returning a data.frame.
   Pairs with partials/ui/deg-table.R.jinja.
 #}
 ### deg-table page: raw marker-gene table viewer
 << d.prefix >>degtbl_data <- reactive({
-  scDEGtable(paste0("./<< d.prefix >>deg.h5"))
+  scDEGtable(paste0("./<< d.prefix >>deg.h5"), scDEGgroup(<< d.prefix >>def, input$<< d.prefix >>degtblmethod))
 })
 shinydataviewer::data_viewer_server(
   "<< d.prefix >>degtbl",

@@ -27,6 +27,9 @@ tabPanel(
         choices = << d.prefix >>def$dimrd,
         selected = << d.prefix >>def$dimrd[1]
       ),
+      if (length(<< d.prefix >>def$DEGmethods) > 1L) {
+        selectInput("<< d.prefix >>d1degmethod", "Marker set", choices = << d.prefix >>def$DEGmethods)
+      },
       selectInput("<< d.prefix >>d1deglab", "Cluster labels:",
         choices = << d.prefix >>def$DEG,
         selected = << d.prefix >>def$DEG[[1]]

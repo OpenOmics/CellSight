@@ -26,6 +26,9 @@ tabPanel(
     ".de-root .rt-td, .de-root .rt-th { ",
     "font-size: 1.05rem; padding-top: 0.55rem; padding-bottom: 0.55rem; } ",
     ".de-root .rt-th { font-weight: 600; }")))),
+  if (length(<< d.prefix >>def$DEGmethods) > 1L) {
+    selectInput("<< d.prefix >>degtblmethod", "Marker set", choices = << d.prefix >>def$DEGmethods)
+  },
   h4("Browse the full marker-gene table"),
   "Interactive table of all differential-expression markers with per-column ",
   "summaries and search. Data source: << d.prefix >>deg.h5.",

@@ -102,25 +102,13 @@ makeShinyFiles <- function(
     }
 
     # DEG page setup, if pre.computed.deg is valid
-    valid_precomputed <- !is.null(precomputed.deg) &&
-                     length(precomputed.deg) == 1 &&
-                     !is.na(precomputed.deg) &&
-                     nzchar(as.character(precomputed.deg))
-
-    valid_clusters <- !is.null(clusters) &&
-                      length(clusters) >= 1 &&
-                      !any(is.na(clusters))
-
-    if (valid_precomputed && valid_clusters) {
-      precomputed_path <- as.character(precomputed.deg)
-      if (file.exists(precomputed_path)) {
-        cat(paste0("SUCCESS - precomputed.deg exists and running 'makeShinyFilesDEG': ", normalizePath(precomputed_path)))
-        makeShinyFilesDEG(
-          obj, scConf, shiny.dir, shiny.prefix, precomputed_path, clusters, chunkSize
-        )
-      } else {
-        stop(paste0("Precomputed DEG file not found: ", precomputed_path))
+    if (length(precomputed.deg) && !all(is.na(precomputed.deg)) &&
+        !identical(precomputed.deg, "") && length(clusters) && !anyNA(clusters)) {
+      missing <- precomputed.deg[!file.exists(precomputed.deg)]
+      if (length(missing)) {
+        stop("Precomputed DEG file not found: ", paste(missing, collapse = ", "))
       }
+      makeShinyFilesDEG(obj, scConf, shiny.dir, shiny.prefix, precomputed.deg, clusters, chunkSize)
     }
   } else if (is(obj, "ArchRProject")) {
     # ArchR object

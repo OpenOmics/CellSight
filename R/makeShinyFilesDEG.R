@@ -93,42 +93,54 @@ makeShinyFilesDEG <- function(
   if (!file.exists(defs_file)) {
     stop(paste0(shiny.dir, "/", shiny.prefix, "def.qs2.rds does not exist! Cannot create DEG data"))
   }
-  # update defitions to include config values for DEG page
+  # Validate that the clusters column exists in scConf (i.e. it was not filtered out)
+  if (!clusters %in% scConf$ID && !clusters %in% scConf$UI) {
+    stop(
+      "Cluster label '", clusters, "' was not included in the CellSight config (sc1conf). ",
+      "It may have been removed by metadata filtering (rmmeta/unsupported assay pattern). ",
+      "Please ensure this column is retained in the config."
+    )
+  }
+
+  labels <- sub("^markers_(.+)$", "\\1", tools::file_path_sans_ext(basename(precomputed.deg)))
+  labels <- make.unique(labels)
+  keys <- paste0("markergenes_", seq_along(labels))
+  keys[1] <- "markergenes"  # Also readable by single-table apps.
+
+  deg_file <- file.path(shiny.dir, paste0(shiny.prefix, "deg.h5"))
+  staged <- tempfile(tmpdir = shiny.dir)
+  on.exit(unlink(staged), add = TRUE)
+  clustermap <- obj@meta.data[, c("orig.ident", clusters), drop = FALSE]
+  write_df_chunked_hdf5r(clustermap, staged, key = "cell2cluster", quiet = TRUE)
+
+  meta_clusters <- sort(unique(as.character(obj@meta.data[[clusters]])))
+  for (i in seq_along(precomputed.deg)) {
+    path <- precomputed.deg[[i]]
+    markergenes <- read_marker_table(path, clusters, meta_clusters)
+    write_df_chunked_hdf5r(markergenes, staged, key = keys[i], quiet = TRUE)
+  }
+  if (!file.rename(staged, deg_file)) {
+    stop("Failed to save marker tables to ", deg_file)
+  }
   defs <- qs_read(defs_file)
   defs$DEG <- clusters
+  defs$DEGmethods <- setNames(keys, labels)
   qs_save(defs, defs_file)
+}
 
-  # read in clustermap
-  cell_id <- "orig.ident"
-  clustermap <- subset(obj@meta.data, select = c(cell_id, clusters))
-
-  # cluste h5 map creation
-  n_rows <- nrow(clustermap)
-  n_cols <- ncol(clustermap)
-  total_size <- object.size(clustermap)
-  bytes_per_row <- as.numeric(total_size) / n_rows
-  chunks <- ceiling(1024 / bytes_per_row)
-  write_df_chunked_hdf5r(
-    clustermap,
-    file = paste0(shiny.dir, "/", shiny.prefix, "deg.h5"),
-    key = "cell2cluster",
-    chunk_rows = chunks,
-    compression_level = 0,
-    quiet = TRUE
-  )
-
+read_marker_table <- function(path, clusters, meta_clusters) {
   # read in markergenes
   markergenes <- tryCatch(
     {
       # Try tab-separated first
-      read.table(precomputed.deg,
+      read.table(path,
         header = TRUE, sep = "\t",
         stringsAsFactors = FALSE, quote = "\""
       )
     },
     error = function(e) {
       # Fall back to whitespace-separated
-      read.table(precomputed.deg,
+      read.table(path,
         header = TRUE, sep = "",
         stringsAsFactors = FALSE, quote = "\""
       )
@@ -139,14 +151,13 @@ makeShinyFilesDEG <- function(
   expected_cols <- c("p_val", "avg_log2FC", "pct.1", "pct.2", "p_val_adj", "cluster", "gene")
   if (ncol(markergenes) == 1 || !all(expected_cols %in% colnames(markergenes))) {
     stop(
-      "Failed to parse marker genes file correctly. Expected columns: ",
+      "Failed to parse marker genes file ", path, ". Expected columns: ",
       paste(expected_cols, collapse = ", ")
     )
   }
 
   # Validate DEG cluster levels match metadata cluster levels
   deg_clusters <- sort(unique(as.character(markergenes$cluster)))
-  meta_clusters <- sort(unique(as.character(obj@meta.data[[clusters]])))
   if (!all(deg_clusters %in% meta_clusters)) {
     missing <- setdiff(deg_clusters, meta_clusters)
     stop(
@@ -157,27 +168,6 @@ makeShinyFilesDEG <- function(
     )
   }
 
-  # Validate that the clusters column exists in scConf (i.e. it was not filtered out)
-  if (!clusters %in% scConf$ID && !clusters %in% scConf$UI) {
-    stop(
-      "Cluster label '", clusters, "' was not included in the CellSight config (sc1conf). ",
-      "It may have been removed by metadata filtering (rmmeta/unsupported assay pattern). ",
-      "Please ensure this column is retained in the config."
-    )
-  }
-
-  # markergene h5 creation
-  n_rows <- nrow(markergenes)
-  n_cols <- ncol(markergenes)
-  total_size <- object.size(markergenes)
-  bytes_per_row <- as.numeric(total_size) / n_rows
-  chunks <- ceiling(1024 / bytes_per_row)
-  write_df_chunked_hdf5r(
-    markergenes,
-    file = paste0(shiny.dir, "/", shiny.prefix, "deg.h5"),
-    key = "markergenes",
-    chunk_rows = chunks,
-    compression_level = 0,
-    quiet = TRUE
-  )
+  if (!nrow(markergenes)) stop("Marker table is empty: ", path)
+  markergenes
 }

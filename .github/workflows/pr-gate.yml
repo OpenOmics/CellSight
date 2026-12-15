@@ -77,7 +77,11 @@ jobs:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         with:
           dependencies: '"hard"'
-          extra-packages: any::remotes, any::BiocManager, TFMPvalue@0.0.9, GreenleafLab/ArchR
+          # BiocParallel needs Boost 1.87 headers. Give pak the archived source
+          # explicitly so it can resolve BH alongside the current repository packages.
+          extra-packages: |
+            any::remotes, any::BiocManager, TFMPvalue@0.0.9, GreenleafLab/ArchR,
+            BH=url::https://cran.r-project.org/src/contrib/Archive/BH/BH_1.87.0-1.tar.gz
 
       - name: Verify checkout and display file structure
         run: |

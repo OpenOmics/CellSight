@@ -63,10 +63,11 @@ RUN micromamba create -y -n cs-build -f /opt2/environment-build.yml \
 
 COPY env_tools.R /opt2/env_tools.R
 # jinjar (CellSight Depends) is not guaranteed on conda; fall back to CRAN.
-# CellSight itself comes straight from GitHub (dependencies already in conda).
+# An explicit GitHub branch, tag or SHA selects both the package and entry scripts.
+ARG CELLSIGHT_REF
 RUN micromamba run -n cs-build Rscript /opt2/env_tools.R \
         required=jinjar \
-        github=OpenOmics/CellSight
+        "github=OpenOmics/CellSight${CELLSIGHT_REF:+@${CELLSIGHT_REF}}"
 # Optional: ArchR (Suggests; not on CRAN/Bioconductor). Non-fatal.
 RUN micromamba run -n cs-build Rscript /opt2/env_tools.R \
         github_optional=GreenleafLab/ArchR
@@ -98,6 +99,16 @@ ADD build_cellsight.R /usr/bin/build_cellsight.R
 ADD seurat_inspector.R /usr/bin/seurat_inspector.R
 ADD ingest_10x.R /usr/bin/ingest_10x.R
 ADD run_app.R /usr/local/share/cellsight/run_app.R
+# Without a ref, keep the entry scripts from the local build context.
+RUN if [ -n "$CELLSIGHT_REF" ]; then \
+        set -eu; \
+        sha=$(Rscript --vanilla -e 'sha <- packageDescription("cellsight", fields = "RemoteSha"); stopifnot(grepl("^[[:xdigit:]]{40}$", sha)); cat(sha)'); \
+        base="https://raw.githubusercontent.com/OpenOmics/CellSight/$sha/tools/docker/CellSight"; \
+        for script in build_cellsight.R seurat_inspector.R ingest_10x.R; do \
+            curl -fsSL "$base/$script" -o "/usr/bin/$script"; \
+        done; \
+        curl -fsSL "$base/run_app.R" -o /usr/local/share/cellsight/run_app.R; \
+    fi
 RUN chmod +x /usr/bin/build_cellsight.R /usr/bin/seurat_inspector.R \
         /usr/bin/ingest_10x.R \
     && printf '#!/usr/bin/env bash\nexec /opt/conda/envs/cs-viz/bin/Rscript /usr/local/share/cellsight/run_app.R "$@"\n' \
