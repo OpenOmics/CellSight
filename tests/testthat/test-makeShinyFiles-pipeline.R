@@ -148,7 +148,7 @@ test_that("makeShinyFiles rejects unsupported object types", {
 
 test_that("each marker set keeps its own rows and dropdown label", {
   seu <- test_seurat()
-  conf <- createConfig(seu, meta.to.include = "group")
+  conf <- createConfig(seu, meta.to.include = c("group", "donor"))
   dir <- tempfile("markers")
   dir.create(dir)
   paths <- file.path(dir, c("markers_t.tsv", "markers_wilcox.tsv"))
