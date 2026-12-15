@@ -145,3 +145,26 @@ test_that("makeShinyFiles rejects unsupported object types", {
     "Only Seurat/ArchR objects"
   )
 })
+
+test_that("each marker set keeps its own rows and dropdown label", {
+  seu <- test_seurat()
+  conf <- createConfig(seu, meta.to.include = "group")
+  dir <- tempfile("markers")
+  dir.create(dir)
+  paths <- file.path(dir, c("markers_t.tsv", "markers_wilcox.tsv"))
+  for (i in seq_along(paths)) {
+    markers <- data.frame(
+      gene = paste0("Gene", i), cluster = "A", avg_log2FC = i,
+      pct.1 = 0.8, pct.2 = 0.1, p_val = 0.01, p_val_adj = 0.05
+    )
+    write.table(markers, paths[i], sep = "\t", quote = FALSE, row.names = FALSE)
+  }
+  makeShinyFiles(seu, conf, shiny.dir = dir, precomputed.deg = paths, clusters = "group")
+  methods <- qs2::qs_read(file.path(dir, "sc1def.qs2.rds"))$DEGmethods
+  expect_identical(names(methods), c("t", "wilcox"))
+  h5 <- hdf5r::H5File$new(file.path(dir, "sc1deg.h5"), mode = "r")
+  tryCatch({
+    expect_identical(h5[[methods[["t"]]]][["gene"]][], "Gene1")
+    expect_identical(h5[[methods[["wilcox"]]]][["gene"]][], "Gene2")
+  }, finally = h5$close_all())
+})

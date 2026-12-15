@@ -35,7 +35,8 @@ output$<< d.prefix >>d1.dt <- renderDataTable({
   ggData <- scDRmarkerdt(<< d.prefix >>conf, << d.prefix >>meta, << d.prefix >>def, paste0("./<< d.prefix >>deg.h5"),
                          input$<< d.prefix >>d1degcluster, input$<< d.prefix >>d1pval, input$<< d.prefix >>d1pvaladj,
                          input$<< d.prefix >>d1log2fc, input$<< d.prefix >>d1diff, input$<< d.prefix >>d1pctdiffmin,
-                         input$<< d.prefix >>d1pctdiffmax)
+                         input$<< d.prefix >>d1pctdiffmax,
+                         scDEGgroup(<< d.prefix >>def, input$<< d.prefix >>d1degmethod))
   dt <- datatable(ggData,
     rownames = FALSE,
     extensions = "Buttons",
